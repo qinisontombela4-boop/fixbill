@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -37,7 +36,11 @@
         <div class="card">
           <h2>The job</h2>
           <div class="field">
-            <label for="j-client">Client</label>
+            <label for="j-biz">Your company name (printed on the invoice)</label>
+            <input type="text" id="j-biz" autocomplete="off" placeholder="Your business or trading name">
+          </div>
+          <div class="field">
+            <label for="j-client">Client or company billed</label>
             <input type="text" id="j-client" list="clients" autocomplete="off" placeholder="Client name">
             <datalist id="clients"></datalist>
           </div>
@@ -59,6 +62,11 @@
                 <option value="crit">Critical</option>
               </select>
             </div>
+          </div>
+          <div class="field">
+            <label for="j-rate">Custom hourly rate for this job (R), optional</label>
+            <input type="number" id="j-rate" min="0" step="1" inputmode="decimal" placeholder="Leave empty to use the severity rate">
+            <span class="hint" id="rate-hint"></span>
           </div>
           <label class="check"><input type="checkbox" id="j-after"> After-hours or weekend</label>
           <label class="check"><input type="checkbox" id="j-callout"> Charge call-out fee</label>
@@ -155,10 +163,14 @@
         </div>
         <div class="card">
           <h2>Rates</h2>
-          <div class="row2">
-            <div class="field"><label for="r-rate">Base rate per hour (R)</label><input type="number" id="r-rate" min="0" step="1" inputmode="decimal"></div>
-            <div class="field"><label for="r-callout">Call-out fee (R)</label><input type="number" id="r-callout" min="0" step="1" inputmode="decimal"></div>
+          <span class="lbl">Hourly rate by severity (R per hour)</span>
+          <div class="row4">
+            <div class="field"><label for="r-low">Low</label><input type="number" id="r-low" min="0" step="1" inputmode="decimal"></div>
+            <div class="field"><label for="r-med">Medium</label><input type="number" id="r-med" min="0" step="1" inputmode="decimal"></div>
+            <div class="field"><label for="r-high">High</label><input type="number" id="r-high" min="0" step="1" inputmode="decimal"></div>
+            <div class="field"><label for="r-crit">Critical</label><input type="number" id="r-crit" min="0" step="1" inputmode="decimal"></div>
           </div>
+          <div class="field" style="margin-top:12px"><label for="r-callout">Call-out fee (R)</label><input type="number" id="r-callout" min="0" step="1" inputmode="decimal"></div>
           <div class="row2">
             <div class="field"><label for="r-min">Minimum billed (minutes)</label><input type="number" id="r-min" min="0" step="5" inputmode="numeric"></div>
             <div class="field"><label for="r-step">Round up to (minutes)</label><input type="number" id="r-step" min="1" step="1" inputmode="numeric"></div>
@@ -166,13 +178,6 @@
           <div class="row2">
             <div class="field"><label for="r-markup">Parts markup (%)</label><input type="number" id="r-markup" min="0" step="1" inputmode="decimal"></div>
             <div class="field"><label for="r-after">After-hours surcharge (%)</label><input type="number" id="r-after" min="0" step="1" inputmode="decimal"></div>
-          </div>
-          <span class="lbl">Severity multipliers (on labour)</span>
-          <div class="row4">
-            <div class="field"><label for="r-low">Low</label><input type="number" id="r-low" min="1" step="0.05" inputmode="decimal"></div>
-            <div class="field"><label for="r-med">Medium</label><input type="number" id="r-med" min="1" step="0.05" inputmode="decimal"></div>
-            <div class="field"><label for="r-high">High</label><input type="number" id="r-high" min="1" step="0.05" inputmode="decimal"></div>
-            <div class="field"><label for="r-crit">Critical</label><input type="number" id="r-crit" min="1" step="0.05" inputmode="decimal"></div>
           </div>
         </div>
       </div>
