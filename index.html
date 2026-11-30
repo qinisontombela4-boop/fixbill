@@ -1,1 +1,239 @@
 
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FixBill</title>
+<meta name="description" content="Time and severity billing for IT call-outs. Works offline.">
+<meta name="theme-color" content="#0f5c6e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FixBill">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="appbar">
+  <h1>FixBill</h1>
+  <span class="appbar-sub" id="appbar-sub">Invoices for call-outs</span>
+</header>
+
+<main>
+
+  <!-- NEW INVOICE -->
+  <section id="v-new" class="view">
+    <div class="layout">
+      <div class="col">
+        <div class="total-card" aria-live="polite">
+          <span class="total-label">Total due</span>
+          <span class="total-amount" id="t-amount">R 0.00</span>
+          <span class="total-cap" id="t-cap">Enter the time taken</span>
+        </div>
+
+        <div class="card">
+          <h2>The job</h2>
+          <div class="field">
+            <label for="j-client">Client</label>
+            <input type="text" id="j-client" list="clients" autocomplete="off" placeholder="Client name">
+            <datalist id="clients"></datalist>
+          </div>
+          <div class="field">
+            <label for="j-task">Task completed</label>
+            <input type="text" id="j-task" autocomplete="off" placeholder="e.g. Malware removal and system clean-up">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="j-min">Time taken (minutes)</label>
+              <input type="number" id="j-min" min="0" step="1" inputmode="numeric" placeholder="20">
+            </div>
+            <div class="field">
+              <label for="j-sev">Severity</label>
+              <select id="j-sev">
+                <option value="low">Low</option>
+                <option value="med" selected>Medium</option>
+                <option value="high">High</option>
+                <option value="crit">Critical</option>
+              </select>
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" id="j-after"> After-hours or weekend</label>
+          <label class="check"><input type="checkbox" id="j-callout"> Charge call-out fee</label>
+          <div class="row2">
+            <div class="field">
+              <label for="j-parts">Parts or software cost (R)</label>
+              <input type="number" id="j-parts" min="0" step="0.01" inputmode="decimal" placeholder="0">
+            </div>
+            <div class="field">
+              <label for="j-partsdesc">Parts description</label>
+              <input type="text" id="j-partsdesc" autocomplete="off" placeholder="e.g. 240GB SSD">
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="j-date">Date</label>
+              <input type="date" id="j-date">
+            </div>
+            <div class="field">
+              <label for="j-no">Invoice number</label>
+              <input type="text" id="j-no" autocomplete="off">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div id="preview"></div>
+        <div class="actions">
+          <button type="button" class="btn primary" id="b-save">Save invoice</button>
+          <button type="button" class="btn" id="b-pdf">Save as PDF</button>
+          <button type="button" class="btn" id="b-copy">Copy text</button>
+          <button type="button" class="btn" id="b-share" hidden>Share</button>
+        </div>
+        <p class="hint">"Save as PDF" opens your phone's print screen. Choose "Save as PDF" or a printer there.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="v-history" class="view" hidden>
+    <div class="card">
+      <div class="seg" role="group" aria-label="Period">
+        <button type="button" data-period="month" aria-pressed="true">Month</button>
+        <button type="button" data-period="year" aria-pressed="false">Year</button>
+        <button type="button" data-period="all" aria-pressed="false">All time</button>
+      </div>
+      <div class="period-pick">
+        <input type="month" id="h-month" aria-label="Month">
+        <select id="h-year" aria-label="Year" hidden></select>
+      </div>
+      <div class="sum-grid">
+        <div class="sum"><span class="k">Invoiced</span><span class="v" id="sum-total">R 0.00</span></div>
+        <div class="sum"><span class="k">Paid</span><span class="v" id="sum-paid">R 0.00</span></div>
+        <div class="sum"><span class="k">Outstanding</span><span class="v warn" id="sum-out">R 0.00</span></div>
+        <div class="sum"><span class="k">Jobs</span><span class="v" id="sum-count">0</span><span class="k" id="sum-hours"></span></div>
+      </div>
+    </div>
+
+    <div class="card" id="breakdown-card" hidden>
+      <h2 id="breakdown-title">By month</h2>
+      <div id="breakdown"></div>
+    </div>
+
+    <div class="card">
+      <div class="list-head">
+        <h2>Invoices</h2>
+        <button type="button" class="btn small" id="b-csv">Export CSV</button>
+      </div>
+      <div class="field">
+        <label for="h-search" class="sr">Search</label>
+        <input type="search" id="h-search" placeholder="Search client or task" autocomplete="off">
+      </div>
+      <div id="h-list"></div>
+      <p class="empty" id="h-empty" hidden>No invoices in this period yet. Save one from the Invoice tab.</p>
+    </div>
+  </section>
+
+  <!-- RATES -->
+  <section id="v-rates" class="view" hidden>
+    <div class="layout">
+      <div class="col">
+        <div class="card">
+          <h2>Your business</h2>
+          <div class="field">
+            <label for="r-biz">Business name</label>
+            <input type="text" id="r-biz" placeholder="Shown at the top of every invoice" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="r-notes">Payment details and notes</label>
+            <textarea id="r-notes" placeholder="Bank name, account number, payment reference, terms"></textarea>
+          </div>
+          <label class="check"><input type="checkbox" id="r-vat"> Add VAT (15%), only if you are VAT registered</label>
+        </div>
+        <div class="card">
+          <h2>Rates</h2>
+          <div class="row2">
+            <div class="field"><label for="r-rate">Base rate per hour (R)</label><input type="number" id="r-rate" min="0" step="1" inputmode="decimal"></div>
+            <div class="field"><label for="r-callout">Call-out fee (R)</label><input type="number" id="r-callout" min="0" step="1" inputmode="decimal"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="r-min">Minimum billed (minutes)</label><input type="number" id="r-min" min="0" step="5" inputmode="numeric"></div>
+            <div class="field"><label for="r-step">Round up to (minutes)</label><input type="number" id="r-step" min="1" step="1" inputmode="numeric"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="r-markup">Parts markup (%)</label><input type="number" id="r-markup" min="0" step="1" inputmode="decimal"></div>
+            <div class="field"><label for="r-after">After-hours surcharge (%)</label><input type="number" id="r-after" min="0" step="1" inputmode="decimal"></div>
+          </div>
+          <span class="lbl">Severity multipliers (on labour)</span>
+          <div class="row4">
+            <div class="field"><label for="r-low">Low</label><input type="number" id="r-low" min="1" step="0.05" inputmode="decimal"></div>
+            <div class="field"><label for="r-med">Medium</label><input type="number" id="r-med" min="1" step="0.05" inputmode="decimal"></div>
+            <div class="field"><label for="r-high">High</label><input type="number" id="r-high" min="1" step="0.05" inputmode="decimal"></div>
+            <div class="field"><label for="r-crit">Critical</label><input type="number" id="r-crit" min="1" step="0.05" inputmode="decimal"></div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>Backup</h2>
+          <p class="hint top">Your invoices live only on this phone. Clearing browser data or changing phones erases them, so save a backup file now and then.</p>
+          <div class="actions tight">
+            <button type="button" class="btn" id="b-backup">Download backup</button>
+            <button type="button" class="btn" id="b-restore">Restore from backup</button>
+            <input type="file" id="f-restore" accept="application/json,.json" hidden>
+          </div>
+          <p class="hint" id="backup-note"></p>
+        </div>
+        <div class="card">
+          <h2>Install on your phone</h2>
+          <p class="hint top"><b>Android (Chrome):</b> menu (three dots), then "Install app" or "Add to Home screen".</p>
+          <p class="hint"><b>iPhone (Safari):</b> Share button, then "Add to Home Screen".</p>
+          <p class="hint">After installing it opens full-screen and works without a signal.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabs" aria-label="Main">
+  <button type="button" data-tab="new" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M12 11v6M9 14h6"/></svg>
+    <span>Invoice</span>
+  </button>
+  <button type="button" data-tab="history">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span>History</span>
+  </button>
+  <button type="button" data-tab="rates">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    <span>Rates</span>
+  </button>
+</nav>
+
+<!-- Saved invoice detail -->
+<div class="overlay" id="detail" hidden role="dialog" aria-modal="true" aria-label="Invoice">
+  <div class="overlay-inner">
+    <div id="d-sheet"></div>
+    <p class="hint" id="d-meta"></p>
+    <div class="actions">
+      <button type="button" class="btn primary" id="d-print">Save as PDF</button>
+      <button type="button" class="btn" id="d-copy">Copy text</button>
+      <button type="button" class="btn" id="d-share" hidden>Share</button>
+      <button type="button" class="btn" id="d-paid">Mark as paid</button>
+      <button type="button" class="btn danger" id="d-del">Delete</button>
+      <button type="button" class="btn" id="d-close">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="print-root"></div>
+
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
