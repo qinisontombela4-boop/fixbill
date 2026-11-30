@@ -1,4 +1,3 @@
-
 /* FixBill: pricing and summary logic. No DOM access, so it can be tested on its own. */
 (function (root) {
   var SEV_NAMES = { low: 'Low', med: 'Medium', high: 'High', crit: 'Critical' };
@@ -25,34 +24,40 @@
     return Math.max(minMin || 0, Math.ceil(actual / step) * step);
   }
 
-  /* job: {task, actualMin, sev, afterHours, callout, partsCost, partsDesc}
-     s:   {rate, minMin, step, callout, markup, afterPct, vat, mult:{low,med,high,crit}} */
+  /* The hourly rate comes from the severity, unless the job has its own rate typed in. */
+  function rateFor(job, s) {
+    var o = +job.rateOverride;
+    if (o > 0) return o;
+    var r = +(s.sevRate && s.sevRate[job.sev]);
+    return r > 0 ? r : 0;
+  }
+
+  /* job: {task, actualMin, sev, rateOverride, afterHours, callout, partsCost, partsDesc}
+     s:   {sevRate:{low,med,high,crit}, minMin, step, callout, markup, afterPct, vat} */
   function compute(job, s) {
     var actual = Math.max(0, +job.actualMin || 0);
     var billed = billedMinutes(actual, +s.minMin || 0, +s.step || 1);
-    var mult = Math.max(1, +(s.mult && s.mult[job.sev]) || 1);
-    var rate = +s.rate || 0;
+    var rate = rateFor(job, s);
     var base = r2(billed / 60 * rate);
-    var sevAmt = r2(base * (mult - 1));
-    var afterAmt = job.afterHours ? r2((base + sevAmt) * (+s.afterPct || 0) / 100) : 0;
+    var afterAmt = job.afterHours ? r2(base * (+s.afterPct || 0) / 100) : 0;
     var callout = job.callout ? r2(+s.callout || 0) : 0;
     var partsCost = Math.max(0, +job.partsCost || 0);
     var partsPrice = r2(partsCost * (1 + (+s.markup || 0) / 100));
-    var sub = r2(base + sevAmt + afterAmt + callout + partsPrice);
+    var sub = r2(base + afterAmt + callout + partsPrice);
     var vat = s.vat ? r2(sub * 0.15) : 0;
 
     var lines = [];
     lines.push({
       d: job.task || 'Service',
-      sub: 'Labour: ' + dur(billed) + ' billed (' + dur(actual) + ' actual) at ' + money(rate) + '/hour',
+      sub: 'Labour: ' + dur(billed) + ' billed (' + dur(actual) + ' actual) at ' + money(rate) + '/hour, ' +
+           (SEV_NAMES[job.sev] || 'Standard') + ' severity',
       amt: base
     });
-    if (mult > 1) lines.push({ d: 'Severity: ' + SEV_NAMES[job.sev], sub: 'Multiplier x' + mult + ' on labour', amt: sevAmt });
     if (afterAmt) lines.push({ d: 'After-hours surcharge', sub: (+s.afterPct || 0) + '% of labour', amt: afterAmt });
     if (callout) lines.push({ d: 'Call-out fee', sub: '', amt: callout });
     if (partsPrice) lines.push({ d: job.partsDesc || 'Parts and software', sub: 'Includes ' + (+s.markup || 0) + '% handling', amt: partsPrice });
 
-    return { actualMin: actual, billedMin: billed, mult: mult, base: base, sevAmt: sevAmt, afterAmt: afterAmt,
+    return { actualMin: actual, billedMin: billed, rate: rate, base: base, afterAmt: afterAmt,
              callout: callout, partsPrice: partsPrice, sub: sub, vat: vat, total: r2(sub + vat), lines: lines };
   }
 
@@ -67,7 +72,7 @@
     return o;
   }
 
-  var api = { compute: compute, summarize: summarize, money: money, dur: dur, r2: r2, billedMinutes: billedMinutes, SEV_NAMES: SEV_NAMES };
+  var api = { compute: compute, summarize: summarize, money: money, dur: dur, r2: r2, billedMinutes: billedMinutes, rateFor: rateFor, SEV_NAMES: SEV_NAMES };
   root.FB = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
