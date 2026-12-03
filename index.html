@@ -96,12 +96,12 @@
       <div class="col">
         <div id="preview"></div>
         <div class="actions">
-          <button type="button" class="btn primary" id="b-save">Save invoice</button>
-          <button type="button" class="btn" id="b-pdf">Save as PDF</button>
+          <button type="button" class="btn primary" id="b-share">Save and share PDF</button>
+          <button type="button" class="btn" id="b-pdf">Save and download PDF</button>
+          <button type="button" class="btn" id="b-save">Save only</button>
           <button type="button" class="btn" id="b-copy">Copy text</button>
-          <button type="button" class="btn" id="b-share" hidden>Share</button>
         </div>
-        <p class="hint">"Save as PDF" opens your phone's print screen. Choose "Save as PDF" or a printer there.</p>
+        <p class="hint">Sharing or downloading saves the invoice to History first. Share PDF opens your phone's share menu, so you can send the PDF on WhatsApp, email and other apps. The next invoice number is filled in for you.</p>
       </div>
     </div>
   </section>
@@ -154,6 +154,16 @@
           <div class="field">
             <label for="r-biz">Business name</label>
             <input type="text" id="r-biz" placeholder="Shown at the top of every invoice" autocomplete="off">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="r-prefix">Invoice number prefix</label>
+              <input type="text" id="r-prefix" autocomplete="off" placeholder="INV-">
+            </div>
+            <div class="field">
+              <label for="r-nextno">Next invoice number</label>
+              <input type="number" id="r-nextno" min="1" step="1" inputmode="numeric">
+            </div>
           </div>
           <div class="field">
             <label for="r-notes">Payment details and notes</label>
@@ -225,9 +235,9 @@
     <div id="d-sheet"></div>
     <p class="hint" id="d-meta"></p>
     <div class="actions">
-      <button type="button" class="btn primary" id="d-print">Save as PDF</button>
+      <button type="button" class="btn primary" id="d-sharepdf">Share PDF</button>
+      <button type="button" class="btn" id="d-dlpdf">Download PDF</button>
       <button type="button" class="btn" id="d-copy">Copy text</button>
-      <button type="button" class="btn" id="d-share" hidden>Share</button>
       <button type="button" class="btn" id="d-paid">Mark as paid</button>
       <button type="button" class="btn danger" id="d-del">Delete</button>
       <button type="button" class="btn" id="d-close">Close</button>
@@ -236,9 +246,8 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div id="print-root"></div>
-
 <script src="calc.js"></script>
+<script src="pdf.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
