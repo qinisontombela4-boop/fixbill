@@ -6,7 +6,7 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var DEFAULTS = {
-    biz: '', notes: '', vat: false,
+    biz: '', notes: '', vat: false, invPrefix: 'INV-', nextNo: 1,
     callout: 150, minMin: 30, step: 15, markup: 20, afterPct: 25,
     sevRate: { low: 450, med: 550, high: 700, crit: 900 }
   };
@@ -62,13 +62,24 @@
   }
 
   /* ---------- invoice numbering ---------- */
-  function nextNumber(dateISO) {
-    var ymd = (dateISO || todayISO()).replace(/-/g, '');
-    var prefix = 'INV-' + ymd + '-';
-    var n = 1;
-    state.invoices.forEach(function (i) { if (i.no && i.no.indexOf(prefix) === 0) { var k = parseInt(i.no.slice(prefix.length), 10); if (k >= n) n = k + 1; } });
-    return prefix + (n < 100 ? pad(n) : n);
+  // Numbers run in order: INV-0001, INV-0002, ... The counter moves on every time an invoice is saved.
+  var noTouched = false; // true once the user types their own number into the form
+  function pad4(n) { var s = String(n); while (s.length < 4) s = '0' + s; return s; }
+  function nextNumber() {
+    var prefix = state.settings.invPrefix || '';
+    var n = Math.max(1, Math.floor(+state.settings.nextNo || 1));
+    var used = {}; state.invoices.forEach(function (i) { used[i.no] = 1; });
+    while (used[prefix + pad4(n)]) n++;
+    return prefix + pad4(n);
   }
+  function bumpCounter(no) {
+    var prefix = state.settings.invPrefix || '';
+    var m = /(\d+)$/.exec(no || '');
+    if (!m || String(no).indexOf(prefix) !== 0) return;
+    var next = parseInt(m[1], 10) + 1;
+    if (next > (+state.settings.nextNo || 1)) state.settings.nextNo = next;
+  }
+  function refreshNumber() { if (!noTouched) $('j-no').value = nextNumber(); }
 
   /* ---------- reading the form ---------- */
   function readJob() {
@@ -143,20 +154,41 @@
   /* ---------- actions on an invoice ---------- */
   function copyText(inv) {
     var text = plainText(inv);
-    function manual() { toast('Copy blocked by the browser. Use Share or Save as PDF instead.'); }
+    function manual() { toast('Copy blocked by the browser. Use Share PDF instead.'); }
     try { navigator.clipboard.writeText(text).then(function () { toast('Copied. Paste it into WhatsApp or email.'); }, manual); }
     catch (e) { manual(); }
   }
-  function shareText(inv) {
-    if (navigator.share) navigator.share({ title: 'Invoice ' + inv.no, text: plainText(inv) }).catch(function () {});
+
+  /* ---------- PDF: build a real file, then share it or download it ---------- */
+  function pdfFile(inv) {
+    var totals = [['Subtotal', FB.money(inv.sub)]];
+    if (inv.vat) totals.push(['VAT 15%', FB.money(inv.vat)]);
+    var bytes = FBPDF.build({
+      title: inv.no, biz: inv.biz || state.settings.biz, no: inv.no, dateText: fmtDate(inv.date), client: inv.client,
+      lines: inv.lines.map(function (l) { return { d: l.d, sub: l.sub, amt: FB.money(l.amt) }; }),
+      totals: totals, grand: ['Total due', FB.money(inv.total)],
+      notes: inv.notes != null ? inv.notes : state.settings.notes
+    });
+    var name = (inv.no + (inv.client ? ' ' + inv.client : '')).replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'invoice';
+    return { blob: new Blob([bytes], { type: 'application/pdf' }), name: name + '.pdf' };
   }
-  function printInvoice(inv) {
-    $('print-root').innerHTML = sheetHTML(inv);
-    var old = document.title;
-    document.title = inv.no + (inv.client ? ' ' + inv.client : '');
-    var done = function () { document.title = old; $('print-root').innerHTML = ''; window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    setTimeout(function () { window.print(); }, 50);
+  function downloadInvoice(inv) {
+    try { var f = pdfFile(inv); downloadBlob(f.name, f.blob); toast('PDF saved: ' + f.name); }
+    catch (e) { toast('Could not make the PDF.'); }
+  }
+  function shareInvoice(inv) {
+    var f;
+    try { f = pdfFile(inv); } catch (e) { toast('Could not make the PDF.'); return; }
+    var file = null;
+    try { file = new File([f.blob], f.name, { type: 'application/pdf' }); } catch (e) { /* old browser */ }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Invoice ' + inv.no }).catch(function (err) {
+        if (!err || err.name !== 'AbortError') { downloadBlob(f.name, f.blob); toast('Sharing failed, so the PDF was saved to your phone instead.'); }
+      });
+    } else {
+      downloadBlob(f.name, f.blob);
+      toast('This browser cannot share files, so the PDF was saved instead.');
+    }
   }
 
   /* ---------- tabs ---------- */
@@ -177,7 +209,7 @@
     $('j-client').value = ''; $('j-task').value = ''; $('j-min').value = '';
     $('j-sev').value = 'med'; $('j-rate').value = ''; $('j-after').checked = false; $('j-callout').checked = false;
     $('j-parts').value = ''; $('j-partsdesc').value = '';
-    $('j-date').value = todayISO(); $('j-no').value = nextNumber(todayISO());
+    $('j-date').value = todayISO(); noTouched = false; $('j-no').value = nextNumber();
     renderPreview();
   }
   function fillClients() {
@@ -189,14 +221,17 @@
   }
   function saveInvoice() {
     var inv = currentInvoice();
-    if (!inv.client) { toast('Add the client name first.'); $('j-client').focus(); return; }
-    if (!(inv.actualMin > 0)) { toast('Enter the time taken.'); $('j-min').focus(); return; }
-    if (state.invoices.some(function (i) { return i.no === inv.no; })) { inv.no = nextNumber(inv.date); $('j-no').value = inv.no; }
+    if (!inv.client) { toast('Add the client name first.'); $('j-client').focus(); return null; }
+    if (!(inv.actualMin > 0)) { toast('Enter the time taken.'); $('j-min').focus(); return null; }
+    if (state.invoices.some(function (i) { return i.no === inv.no; })) { inv.no = nextNumber(); }
     inv.id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     state.invoices.push(inv);
+    bumpCounter(inv.no);
+    $('r-nextno').value = state.settings.nextNo;
     var ok = save();
     toast(ok ? 'Saved ' + inv.no : 'Saved for now, but this browser is blocking storage.');
     fillClients(); resetForm();
+    return inv;
   }
 
   /* ---------- rates form ---------- */
@@ -204,6 +239,7 @@
   function fillRates() {
     var s = state.settings;
     $('r-biz').value = s.biz; $('r-notes').value = s.notes; $('r-vat').checked = !!s.vat;
+    $('r-prefix').value = s.invPrefix; $('r-nextno').value = s.nextNo;
     Object.keys(RATE_FIELDS).forEach(function (id) { $(id).value = s[RATE_FIELDS[id]]; });
     ['low', 'med', 'high', 'crit'].forEach(function (m) { $('r-' + m).value = s.sevRate[m]; });
     $('j-biz').value = s.biz;
@@ -211,6 +247,8 @@
   function readRates() {
     var s = state.settings;
     s.biz = $('r-biz').value.trim(); s.notes = $('r-notes').value; s.vat = $('r-vat').checked;
+    s.invPrefix = $('r-prefix').value.trim();
+    var nn = parseInt($('r-nextno').value, 10); if (isFinite(nn) && nn >= 1) s.nextNo = nn;
     Object.keys(RATE_FIELDS).forEach(function (id) {
       var v = parseFloat($(id).value); if (isFinite(v) && v >= 0) s[RATE_FIELDS[id]] = v;
     });
@@ -218,7 +256,7 @@
       var v = parseFloat($('r-' + m).value); if (isFinite(v) && v >= 0) s.sevRate[m] = v;
     });
     $('j-biz').value = s.biz;
-    save(); renderPreview();
+    save(); refreshNumber(); renderPreview();
   }
   function readBizFromInvoiceTab() {
     state.settings.biz = $('j-biz').value.trim();
@@ -304,12 +342,13 @@
 
   /* ---------- CSV and backup ---------- */
   function csvCell(v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-  function download(name, mime, text) {
-    var url = URL.createObjectURL(new Blob([text], { type: mime }));
+  function downloadBlob(name, blob) {
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a'); a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
   }
+  function download(name, mime, text) { downloadBlob(name, new Blob([text], { type: mime })); }
   function exportCSV() {
     var list = state.invoices.filter(inPeriod).sort(function (a, b) { return a.date.localeCompare(b.date); });
     if (!list.length) { toast('Nothing to export for this period.'); return; }
@@ -354,9 +393,8 @@
     });
     load();
     fillRates(); fillClients();
-    $('j-date').value = todayISO(); $('j-no').value = nextNumber(todayISO());
+    $('j-date').value = todayISO(); $('j-no').value = nextNumber();
     $('h-month').value = todayISO().slice(0, 7);
-    if (navigator.share) { $('b-share').hidden = false; $('d-share').hidden = false; }
 
     $('j-biz').addEventListener('input', readBizFromInvoiceTab);
 
@@ -364,16 +402,17 @@
       $(id).addEventListener('input', renderPreview);
       $(id).addEventListener('change', renderPreview);
     });
-    $('j-date').addEventListener('change', function () { $('j-no').value = nextNumber($('j-date').value); renderPreview(); });
+    $('j-no').addEventListener('input', function () { noTouched = true; });
 
-    Object.keys(RATE_FIELDS).concat(['r-biz', 'r-notes', 'r-vat', 'r-low', 'r-med', 'r-high', 'r-crit']).forEach(function (id) {
+    Object.keys(RATE_FIELDS).concat(['r-biz', 'r-notes', 'r-vat', 'r-prefix', 'r-nextno', 'r-low', 'r-med', 'r-high', 'r-crit']).forEach(function (id) {
       $(id).addEventListener('input', readRates); $(id).addEventListener('change', readRates);
     });
 
     $('b-save').addEventListener('click', saveInvoice);
-    $('b-pdf').addEventListener('click', function () { var i = currentInvoice(); if (!(i.actualMin > 0)) { toast('Enter the time taken first.'); return; } printInvoice(i); });
+    // Sharing or downloading saves the invoice first, so its number is never used twice.
+    $('b-share').addEventListener('click', function () { var i = saveInvoice(); if (i) shareInvoice(i); });
+    $('b-pdf').addEventListener('click', function () { var i = saveInvoice(); if (i) downloadInvoice(i); });
     $('b-copy').addEventListener('click', function () { copyText(currentInvoice()); });
-    $('b-share').addEventListener('click', function () { shareText(currentInvoice()); });
 
     document.querySelectorAll('.seg button').forEach(function (b) { b.addEventListener('click', function () { period = b.dataset.period; renderHistory(); }); });
     ['h-month', 'h-year', 'h-search'].forEach(function (id) { $(id).addEventListener('input', renderHistory); $(id).addEventListener('change', renderHistory); });
@@ -381,9 +420,9 @@
     $('b-csv').addEventListener('click', exportCSV);
 
     $('d-close').addEventListener('click', closeDetail);
-    $('d-print').addEventListener('click', function () { var i = findInv(openId); if (i) printInvoice(i); });
+    $('d-sharepdf').addEventListener('click', function () { var i = findInv(openId); if (i) shareInvoice(i); });
+    $('d-dlpdf').addEventListener('click', function () { var i = findInv(openId); if (i) downloadInvoice(i); });
     $('d-copy').addEventListener('click', function () { var i = findInv(openId); if (i) copyText(i); });
-    $('d-share').addEventListener('click', function () { var i = findInv(openId); if (i) shareText(i); });
     $('d-paid').addEventListener('click', function () {
       var i = findInv(openId); if (!i) return; i.paid = !i.paid; save(); openDetail(openId);
       toast(i.paid ? 'Marked as paid.' : 'Marked as unpaid.');
