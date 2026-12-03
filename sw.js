@@ -1,6 +1,6 @@
 /* FixBill service worker: caches the app so it opens offline. Bump CACHE when files change. */
-var CACHE = 'fixbill-v2';
-var FILES = ['./', 'index.html', 'app.css', 'app.js', 'calc.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+var CACHE = 'fixbill-v3';
+var FILES = ['./', 'index.html', 'app.css', 'app.js', 'calc.js', 'pdf.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
