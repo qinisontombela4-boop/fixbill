@@ -7,6 +7,7 @@
 
   var DEFAULTS = {
     biz: '', notes: '', vat: false, invPrefix: 'INV-', nextNo: 1,
+    bank: { holder: '', bank: '', type: '', acc: '', branch: '', other: '', useRef: true },
     callout: 150, minMin: 30, step: 15, markup: 20, afterPct: 25,
     sevRate: { low: 450, med: 550, high: 700, crit: 900 }
   };
@@ -43,6 +44,8 @@
           else if (s.mult && +s.rate > 0) { // older saved settings: base rate x multiplier
             Object.keys(DEFAULTS.sevRate).forEach(function (m) { if (isFinite(+s.mult[m])) state.settings.sevRate[m] = Math.round(+s.rate * +s.mult[m]); });
           }
+        } else if (k === 'bank') {
+          if (s.bank && typeof s.bank === 'object') Object.keys(DEFAULTS.bank).forEach(function (f) { if (s.bank[f] !== undefined) state.settings.bank[f] = s.bank[f]; });
         } else if (s[k] !== undefined) state.settings[k] = s[k];
       });
     }
@@ -99,6 +102,18 @@
   }
 
   /* ---------- invoice rendering ---------- */
+  // Banking details as label/value rows. A saved invoice keeps the details it was made with.
+  function bankRows(inv) {
+    var b = inv.bank != null ? inv.bank : state.settings.bank, r = [];
+    if (!b) return r;
+    [['Account holder', b.holder], ['Bank', b.bank], ['Account type', b.type], ['Account number', b.acc], ['Branch code', b.branch]].forEach(function (x) {
+      if (String(x[1] || '').trim()) r.push([x[0], String(x[1]).trim()]);
+    });
+    if (r.length && b.useRef !== false && inv.no) r.push(['Payment reference', inv.no]);
+    if (String(b.other || '').trim()) r.push(['Other payment option', String(b.other).trim()]);
+    return r;
+  }
+
   function sheetHTML(inv) {
     var biz = inv.biz || state.settings.biz;
     var notes = inv.notes != null ? inv.notes : state.settings.notes;
@@ -111,8 +126,13 @@
     });
     h += '</tbody></table></div><div class="totals"><div><span>Subtotal</span><span>' + FB.money(inv.sub) + '</span></div>';
     if (inv.vat) h += '<div><span>VAT 15%</span><span>' + FB.money(inv.vat) + '</span></div>';
-    h += '<div class="grand"><span>Total due</span><span>' + FB.money(inv.total) + '</span></div></div>' +
-         '<div class="notes">' + esc(notes) + '</div></div>';
+    h += '<div class="grand"><span>Total due</span><span>' + FB.money(inv.total) + '</span></div></div>';
+    var bank = bankRows(inv);
+    if (bank.length) {
+      h += '<div class="bank"><span class="k">Banking details</span><dl>' +
+        bank.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></div>';
+    }
+    h += '<div class="notes">' + esc(notes) + '</div></div>';
     return h;
   }
 
@@ -123,7 +143,7 @@
       id: null, no: job.no || nextNumber(job.date), date: job.date, client: job.client, task: job.task,
       sev: job.sev, actualMin: c.actualMin, billedMin: c.billedMin, lines: c.lines,
       sub: c.sub, vat: c.vat, total: c.total, paid: false,
-      biz: state.settings.biz, notes: state.settings.notes
+      biz: state.settings.biz, notes: state.settings.notes, bank: clone(state.settings.bank)
     };
   }
 
@@ -146,6 +166,8 @@
     o.push(''); o.push('Subtotal: ' + FB.money(inv.sub));
     if (inv.vat) o.push('VAT 15%: ' + FB.money(inv.vat));
     o.push('TOTAL DUE: ' + FB.money(inv.total));
+    var bank = bankRows(inv);
+    if (bank.length) { o.push(''); o.push('Banking details:'); bank.forEach(function (r) { o.push(r[0] + ': ' + r[1]); }); }
     var n = (inv.notes != null ? inv.notes : state.settings.notes) || '';
     if (n.trim()) { o.push(''); o.push(n.trim()); }
     return o.join('\n');
@@ -166,7 +188,7 @@
     var bytes = FBPDF.build({
       title: inv.no, biz: inv.biz || state.settings.biz, no: inv.no, dateText: fmtDate(inv.date), client: inv.client,
       lines: inv.lines.map(function (l) { return { d: l.d, sub: l.sub, amt: FB.money(l.amt) }; }),
-      totals: totals, grand: ['Total due', FB.money(inv.total)],
+      totals: totals, grand: ['Total due', FB.money(inv.total)], bank: bankRows(inv),
       notes: inv.notes != null ? inv.notes : state.settings.notes
     });
     var name = (inv.no + (inv.client ? ' ' + inv.client : '')).replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'invoice';
@@ -235,10 +257,13 @@
   }
 
   /* ---------- rates form ---------- */
+  var BANK_FIELDS = { 'b-holder': 'holder', 'b-bank': 'bank', 'b-type': 'type', 'b-acc': 'acc', 'b-branch': 'branch', 'b-other': 'other' };
   var RATE_FIELDS = { 'r-callout': 'callout', 'r-min': 'minMin', 'r-step': 'step', 'r-markup': 'markup', 'r-after': 'afterPct' };
   function fillRates() {
     var s = state.settings;
     $('r-biz').value = s.biz; $('r-notes').value = s.notes; $('r-vat').checked = !!s.vat;
+    Object.keys(BANK_FIELDS).forEach(function (id) { $(id).value = s.bank[BANK_FIELDS[id]] || ''; });
+    $('b-useref').checked = s.bank.useRef !== false;
     $('r-prefix').value = s.invPrefix; $('r-nextno').value = s.nextNo;
     Object.keys(RATE_FIELDS).forEach(function (id) { $(id).value = s[RATE_FIELDS[id]]; });
     ['low', 'med', 'high', 'crit'].forEach(function (m) { $('r-' + m).value = s.sevRate[m]; });
@@ -247,6 +272,8 @@
   function readRates() {
     var s = state.settings;
     s.biz = $('r-biz').value.trim(); s.notes = $('r-notes').value; s.vat = $('r-vat').checked;
+    Object.keys(BANK_FIELDS).forEach(function (id) { s.bank[BANK_FIELDS[id]] = $(id).value.trim(); });
+    s.bank.useRef = $('b-useref').checked;
     s.invPrefix = $('r-prefix').value.trim();
     var nn = parseInt($('r-nextno').value, 10); if (isFinite(nn) && nn >= 1) s.nextNo = nn;
     Object.keys(RATE_FIELDS).forEach(function (id) {
@@ -404,7 +431,7 @@
     });
     $('j-no').addEventListener('input', function () { noTouched = true; });
 
-    Object.keys(RATE_FIELDS).concat(['r-biz', 'r-notes', 'r-vat', 'r-prefix', 'r-nextno', 'r-low', 'r-med', 'r-high', 'r-crit']).forEach(function (id) {
+    Object.keys(RATE_FIELDS).concat(Object.keys(BANK_FIELDS), ['b-useref', 'r-biz', 'r-notes', 'r-vat', 'r-prefix', 'r-nextno', 'r-low', 'r-med', 'r-high', 'r-crit']).forEach(function (id) {
       $(id).addEventListener('input', readRates); $(id).addEventListener('change', readRates);
     });
 
