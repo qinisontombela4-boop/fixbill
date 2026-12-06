@@ -91,10 +91,25 @@
     y += 2; rule(y, 1.4, INK, TX, PW - M); y += 20;
     text(d.grand[0], TX, y, 14, true, INK); text(d.grand[1], PW - M, y, 14, true, INK, 'right'); y += 30;
 
-    // Notes (payment details)
+    // Banking details: label and value in two columns
+    if (d.bank && d.bank.length) {
+      need(60);
+      rule(y - 10, 0.6, LINE); y += 8;
+      text('BANKING DETAILS', M, y, 8, true, GREY); y += 18;
+      var VX = M + 125;
+      d.bank.forEach(function (r) {
+        var vl = wrap(r[1], true, 10.5, PW - M - VX);
+        need(vl.length * 15 + 4);
+        text(r[0], M, y, 9.5, false, GREY);
+        vl.forEach(function (t) { text(t, VX, y, 10.5, true, INK); y += 15; });
+      });
+      y += 16;
+    }
+
+    // Notes and terms
     if (d.notes && String(d.notes).trim()) {
       need(40);
-      text('PAYMENT DETAILS AND NOTES', M, y, 8, true, GREY); y += 15;
+      text('NOTES', M, y, 8, true, GREY); y += 15;
       wrap(String(d.notes).trim(), false, 10, CW).forEach(function (l) { need(16); text(l, M, y, 10, false, INK); y += 14; });
     }
 
