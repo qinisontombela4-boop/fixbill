@@ -166,10 +166,47 @@
             </div>
           </div>
           <div class="field">
-            <label for="r-notes">Payment details and notes</label>
-            <textarea id="r-notes" placeholder="Bank name, account number, payment reference, terms"></textarea>
+            <label for="r-notes">Notes and terms (printed at the bottom)</label>
+            <textarea id="r-notes" placeholder="e.g. Payment due within 7 days. Thank you for your business."></textarea>
           </div>
           <label class="check"><input type="checkbox" id="r-vat"> Add VAT (15%), only if you are VAT registered</label>
+        </div>
+        <div class="card">
+          <h2>Banking details</h2>
+          <p class="hint top">Printed on every invoice and PDF in a separate "Banking details" block. Leave a box empty to leave it out.</p>
+          <div class="field">
+            <label for="b-holder">Account holder</label>
+            <input type="text" id="b-holder" autocomplete="off" placeholder="Name on the account">
+          </div>
+          <div class="field">
+            <label for="b-bank">Bank</label>
+            <input type="text" id="b-bank" autocomplete="off" placeholder="e.g. FNB, Standard Bank, Capitec">
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="b-acc">Account number</label>
+              <input type="text" id="b-acc" autocomplete="off" inputmode="numeric">
+            </div>
+            <div class="field">
+              <label for="b-branch">Branch code</label>
+              <input type="text" id="b-branch" autocomplete="off" inputmode="numeric">
+            </div>
+          </div>
+          <div class="field">
+            <label for="b-type">Account type</label>
+            <select id="b-type">
+              <option value="">Not shown</option>
+              <option>Cheque / Current</option>
+              <option>Savings</option>
+              <option>Business</option>
+              <option>Transmission</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="b-other">Other payment option (optional)</label>
+            <input type="text" id="b-other" autocomplete="off" placeholder="e.g. eWallet or CashSend number">
+          </div>
+          <label class="check"><input type="checkbox" id="b-useref"> Show the invoice number as the payment reference</label>
         </div>
         <div class="card">
           <h2>Rates</h2>
