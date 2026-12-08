@@ -4,9 +4,10 @@
   var $ = function (id) { return document.getElementById(id); };
   var KEY = 'fixbill.v1';
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   var DEFAULTS = {
-    biz: '', notes: '', vat: false, invPrefix: 'INV-', nextNo: 1,
+    biz: '', notes: '', vat: false, invPrefix: 'INV-', nextNo: 1, numbering: 'month', counters: {},
     bank: { holder: '', bank: '', type: '', acc: '', branch: '', other: '', useRef: true },
     callout: 150, minMin: 30, step: 15, markup: 20, afterPct: 25,
     sevRate: { low: 450, med: 550, high: 700, crit: 900 }
@@ -65,24 +66,59 @@
   }
 
   /* ---------- invoice numbering ---------- */
-  // Numbers run in order: INV-0001, INV-0002, ... The counter moves on every time an invoice is saved.
+  // Three ways to number invoices (Rates tab):
+  //   month: INV-2026-12-001, a fresh sequence each month (by the invoice date)
+  //   year:  INV-2026-0001, a fresh sequence each year
+  //   all:   INV-0001, one running number
+  // The sequence moves on every time an invoice is saved, and a number is never handed out twice.
   var noTouched = false; // true once the user types their own number into the form
-  function pad4(n) { var s = String(n); while (s.length < 4) s = '0' + s; return s; }
-  function nextNumber() {
+  function padN(n, width) { var s = String(n); while (s.length < width) s = '0' + s; return s; }
+  function numberHead(mode, dateISO) {
     var prefix = state.settings.invPrefix || '';
-    var n = Math.max(1, Math.floor(+state.settings.nextNo || 1));
-    var used = {}; state.invoices.forEach(function (i) { used[i.no] = 1; });
-    while (used[prefix + pad4(n)]) n++;
-    return prefix + pad4(n);
+    if (mode === 'month') return { key: dateISO.slice(0, 7), head: prefix + dateISO.slice(0, 7) + '-', width: 3 };
+    if (mode === 'year') return { key: dateISO.slice(0, 4), head: prefix + dateISO.slice(0, 4) + '-', width: 4 };
+    return null;
   }
-  function bumpCounter(no) {
-    var prefix = state.settings.invPrefix || '';
+  function maxSeq(head) {
+    var max = 0;
+    state.invoices.forEach(function (i) {
+      if (i.no && String(i.no).indexOf(head) === 0) { var rest = String(i.no).slice(head.length); if (/^\d+$/.test(rest)) max = Math.max(max, parseInt(rest, 10)); }
+    });
+    return max;
+  }
+  function nextNumber(dateISO) {
+    var st = state.settings, prefix = st.invPrefix || '';
+    var d = dateISO || ($('j-date') && $('j-date').value) || todayISO();
+    var used = {}; state.invoices.forEach(function (i) { used[i.no] = 1; });
+    var h = numberHead(st.numbering, d), n;
+    if (h) {
+      n = Math.max(+(st.counters || {})[h.key] || 0, maxSeq(h.head)) + 1;
+      while (used[h.head + padN(n, h.width)]) n++;
+      return h.head + padN(n, h.width);
+    }
+    n = Math.max(1, Math.floor(+st.nextNo || 1));
+    while (used[prefix + padN(n, 4)]) n++;
+    return prefix + padN(n, 4);
+  }
+  function bumpCounter(no, dateISO) {
+    var st = state.settings, prefix = st.invPrefix || '';
     var m = /(\d+)$/.exec(no || '');
-    if (!m || String(no).indexOf(prefix) !== 0) return;
-    var next = parseInt(m[1], 10) + 1;
-    if (next > (+state.settings.nextNo || 1)) state.settings.nextNo = next;
+    if (!m) return;
+    var seq = parseInt(m[1], 10), h = numberHead(st.numbering, dateISO || todayISO());
+    if (h) {
+      if (String(no).indexOf(h.head) !== 0) return;
+      if (!st.counters) st.counters = {};
+      if (seq > (+st.counters[h.key] || 0)) st.counters[h.key] = seq;
+    } else {
+      if (String(no).indexOf(prefix) !== 0) return;
+      if (seq + 1 > (+st.nextNo || 1)) st.nextNo = seq + 1;
+    }
   }
   function refreshNumber() { if (!noTouched) $('j-no').value = nextNumber(); }
+  function updateNumberingUI() {
+    $('f-nextno').hidden = state.settings.numbering !== 'all';
+    $('num-hint').textContent = 'Next invoice number: ' + nextNumber();
+  }
 
   /* ---------- reading the form ---------- */
   function readJob() {
@@ -222,7 +258,7 @@
       if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     if (name === 'history') renderHistory();
-    if (name === 'rates') renderBackupNote();
+    if (name === 'rates') { renderBackupNote(); updateNumberingUI(); }
     window.scrollTo(0, 0);
   }
 
@@ -245,10 +281,10 @@
     var inv = currentInvoice();
     if (!inv.client) { toast('Add the client name first.'); $('j-client').focus(); return null; }
     if (!(inv.actualMin > 0)) { toast('Enter the time taken.'); $('j-min').focus(); return null; }
-    if (state.invoices.some(function (i) { return i.no === inv.no; })) { inv.no = nextNumber(); }
+    if (state.invoices.some(function (i) { return i.no === inv.no; })) { inv.no = nextNumber(inv.date); }
     inv.id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     state.invoices.push(inv);
-    bumpCounter(inv.no);
+    bumpCounter(inv.no, inv.date);
     $('r-nextno').value = state.settings.nextNo;
     var ok = save();
     toast(ok ? 'Saved ' + inv.no : 'Saved for now, but this browser is blocking storage.');
@@ -264,7 +300,8 @@
     $('r-biz').value = s.biz; $('r-notes').value = s.notes; $('r-vat').checked = !!s.vat;
     Object.keys(BANK_FIELDS).forEach(function (id) { $(id).value = s.bank[BANK_FIELDS[id]] || ''; });
     $('b-useref').checked = s.bank.useRef !== false;
-    $('r-prefix').value = s.invPrefix; $('r-nextno').value = s.nextNo;
+    $('r-prefix').value = s.invPrefix; $('r-nextno').value = s.nextNo; $('r-numbering').value = s.numbering;
+    updateNumberingUI();
     Object.keys(RATE_FIELDS).forEach(function (id) { $(id).value = s[RATE_FIELDS[id]]; });
     ['low', 'med', 'high', 'crit'].forEach(function (m) { $('r-' + m).value = s.sevRate[m]; });
     $('j-biz').value = s.biz;
@@ -275,6 +312,7 @@
     Object.keys(BANK_FIELDS).forEach(function (id) { s.bank[BANK_FIELDS[id]] = $(id).value.trim(); });
     s.bank.useRef = $('b-useref').checked;
     s.invPrefix = $('r-prefix').value.trim();
+    s.numbering = $('r-numbering').value;
     var nn = parseInt($('r-nextno').value, 10); if (isFinite(nn) && nn >= 1) s.nextNo = nn;
     Object.keys(RATE_FIELDS).forEach(function (id) {
       var v = parseFloat($(id).value); if (isFinite(v) && v >= 0) s[RATE_FIELDS[id]] = v;
@@ -283,7 +321,7 @@
       var v = parseFloat($('r-' + m).value); if (isFinite(v) && v >= 0) s.sevRate[m] = v;
     });
     $('j-biz').value = s.biz;
-    save(); refreshNumber(); renderPreview();
+    save(); refreshNumber(); updateNumberingUI(); renderPreview();
   }
   function readBizFromInvoiceTab() {
     state.settings.biz = $('j-biz').value.trim();
@@ -346,10 +384,22 @@
       bc.hidden = false;
     }
 
-    $('h-list').innerHTML = shown.map(function (i) {
-      return '<button type="button" class="inv-row" data-id="' + esc(i.id) + '"><div class="r1"><b>' + esc(i.client) + '</b><span class="amt">' + FB.money(i.total) + '</span></div>' +
-        '<div class="r2"><span>' + esc(fmtDate(i.date)) + ' · ' + esc(i.task || 'Service') + '</span><span class="pill ' + (i.paid ? 'paid' : 'unpaid') + '">' + (i.paid ? 'Paid' : 'Unpaid') + '</span></div></button>';
-    }).join('');
+    // List grouped under a heading for each month, newest first, with that month's count and total.
+    var groups = {};
+    shown.forEach(function (i) { var k = (i.date || '').slice(0, 7); (groups[k] = groups[k] || []).push(i); });
+    var html = '', lastKey = null;
+    shown.forEach(function (i) {
+      var k = (i.date || '').slice(0, 7);
+      if (k !== lastKey) {
+        lastKey = k;
+        var g = groups[k], tot = 0; g.forEach(function (x) { tot += x.total; });
+        var label = /^\d{4}-\d{2}$/.test(k) ? MONTHS_FULL[parseInt(k.slice(5), 10) - 1] + ' ' + k.slice(0, 4) : 'No date';
+        html += '<div class="grp"><span>' + esc(label) + '</span><span>' + g.length + (g.length === 1 ? ' invoice' : ' invoices') + ' · ' + FB.money(tot) + '</span></div>';
+      }
+      html += '<button type="button" class="inv-row" data-id="' + esc(i.id) + '"><div class="r1"><b>' + esc(i.client) + '</b><span class="amt">' + FB.money(i.total) + '</span></div>' +
+        '<div class="r2"><span>' + esc(i.no) + ' · ' + esc(fmtDate(i.date)) + ' · ' + esc(i.task || 'Service') + '</span><span class="pill ' + (i.paid ? 'paid' : 'unpaid') + '">' + (i.paid ? 'Paid' : 'Unpaid') + '</span></div></button>';
+    });
+    $('h-list').innerHTML = html;
     $('h-empty').hidden = shown.length > 0;
   }
 
@@ -430,8 +480,10 @@
       $(id).addEventListener('change', renderPreview);
     });
     $('j-no').addEventListener('input', function () { noTouched = true; });
+    // The invoice date decides which month or year the number belongs to.
+    ['input', 'change'].forEach(function (ev) { $('j-date').addEventListener(ev, function () { refreshNumber(); renderPreview(); }); });
 
-    Object.keys(RATE_FIELDS).concat(Object.keys(BANK_FIELDS), ['b-useref', 'r-biz', 'r-notes', 'r-vat', 'r-prefix', 'r-nextno', 'r-low', 'r-med', 'r-high', 'r-crit']).forEach(function (id) {
+    Object.keys(RATE_FIELDS).concat(Object.keys(BANK_FIELDS), ['b-useref', 'r-biz', 'r-notes', 'r-vat', 'r-prefix', 'r-nextno', 'r-numbering', 'r-low', 'r-med', 'r-high', 'r-crit']).forEach(function (id) {
       $(id).addEventListener('input', readRates); $(id).addEventListener('change', readRates);
     });
 
@@ -442,7 +494,9 @@
     $('b-copy').addEventListener('click', function () { copyText(currentInvoice()); });
 
     document.querySelectorAll('.seg button').forEach(function (b) { b.addEventListener('click', function () { period = b.dataset.period; renderHistory(); }); });
-    ['h-month', 'h-year', 'h-search'].forEach(function (id) { $(id).addEventListener('input', renderHistory); $(id).addEventListener('change', renderHistory); });
+    ['h-month', 'h-year'].forEach(function (id) { $(id).addEventListener('input', renderHistory); $(id).addEventListener('change', renderHistory); });
+    // Search redraws only while typing. A redraw on blur would swallow the first tap on a result.
+    $('h-search').addEventListener('input', renderHistory);
     $('h-list').addEventListener('click', function (e) { var b = e.target.closest('.inv-row'); if (b) openDetail(b.dataset.id); });
     $('b-csv').addEventListener('click', exportCSV);
 
