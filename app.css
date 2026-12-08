@@ -150,3 +150,9 @@ textarea { resize: vertical; min-height: 88px; }
 .bank dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 8px 0 0; font-size: 0.88rem; }
 .bank dt { color: var(--muted); }
 .bank dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+/* Month headings in the History list */
+.grp { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 0 6px; font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; border-top: 1px solid var(--line); }
+.grp span:last-child { text-transform: none; letter-spacing: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.grp:first-child { border-top: 0; padding-top: 0; }
+.grp + .inv-row { border-top: 0; }
