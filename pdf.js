@@ -55,6 +55,12 @@
     function need(h) { if (y + h > PH - M) newPage(); }
 
     newPage();
+    // Logo (a JPEG, drawn at the top left, scaled to fit a 150 x 56 pt box)
+    if (d.logo && d.logo.bytes && d.logo.w > 0 && d.logo.h > 0) {
+      var sc = Math.min(150 / d.logo.w, 56 / d.logo.h), lw = d.logo.w * sc, lh = d.logo.h * sc;
+      cur.push('q ' + n(lw) + ' 0 0 ' + n(lh) + ' ' + n(M) + ' ' + n(PH - (y + lh)) + ' cm /Im1 Do Q');
+      y += lh + 16;
+    }
     // Header
     var NOW = 150; // width reserved for number/date on the right
     text('INVOICE', M, y + 22, 24, true, ACC);
@@ -120,13 +126,22 @@
     objs[2] = '<< /Type /Pages /Kids [' + kids + '] /Count ' + pages.length + ' >>';
     objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
     objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    var hasLogo = !!(d.logo && d.logo.bytes && d.logo.w > 0 && d.logo.h > 0);
+    var imgId = 5 + 2 * pages.length + 1; // after the pages and the info object
+    var xobj = hasLogo ? ' /XObject << /Im1 ' + imgId + ' 0 R >>' : '';
     pages.forEach(function (ops, i) {
       var stream = ops.join('\n');
-      objs[5 + 2 * i] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + n(PW) + ' ' + n(PH) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (6 + 2 * i) + ' 0 R >>';
+      objs[5 + 2 * i] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + n(PW) + ' ' + n(PH) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + xobj + ' >> /Contents ' + (6 + 2 * i) + ' 0 R >>';
       objs[6 + 2 * i] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
     });
     var info = objs.length;
     objs[info] = '<< /Title (' + esc(clean(d.title || 'Invoice')) + ') /Producer (FixBill) >>';
+    if (hasLogo) {
+      var bin = '';
+      for (var p = 0; p < d.logo.bytes.length; p += 8192) bin += String.fromCharCode.apply(null, d.logo.bytes.subarray(p, p + 8192));
+      objs[imgId] = '<< /Type /XObject /Subtype /Image /Width ' + d.logo.w + ' /Height ' + d.logo.h +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bin.length + ' >>\nstream\n' + bin + '\nendstream';
+    }
 
     var out = '%PDF-1.4\n', offs = [];
     for (var k = 1; k < objs.length; k++) { offs[k] = out.length; out += k + ' 0 obj\n' + objs[k] + '\nendobj\n'; }
