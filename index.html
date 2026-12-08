@@ -138,7 +138,7 @@
       </div>
       <div class="field">
         <label for="h-search" class="sr">Search</label>
-        <input type="search" id="h-search" placeholder="Search client or task" autocomplete="off">
+        <input type="search" id="h-search" placeholder="Search client, task or invoice number" autocomplete="off">
       </div>
       <div id="h-list"></div>
       <p class="empty" id="h-empty" hidden>No invoices in this period yet. Save one from the Invoice tab.</p>
@@ -155,13 +155,22 @@
             <label for="r-biz">Business name</label>
             <input type="text" id="r-biz" placeholder="Shown at the top of every invoice" autocomplete="off">
           </div>
+          <div class="field">
+            <label for="r-numbering">Invoice numbering</label>
+            <select id="r-numbering">
+              <option value="month">Restart every month (INV-2026-01-001)</option>
+              <option value="year">Restart every year (INV-2026-0001)</option>
+              <option value="all">One running number (INV-0001)</option>
+            </select>
+            <span class="hint" id="num-hint"></span>
+          </div>
           <div class="row2">
             <div class="field">
               <label for="r-prefix">Invoice number prefix</label>
               <input type="text" id="r-prefix" autocomplete="off" placeholder="INV-">
             </div>
-            <div class="field">
-              <label for="r-nextno">Next invoice number</label>
+            <div class="field" id="f-nextno">
+              <label for="r-nextno">Next running number</label>
               <input type="number" id="r-nextno" min="1" step="1" inputmode="numeric">
             </div>
           </div>
