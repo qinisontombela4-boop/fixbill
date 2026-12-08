@@ -156,6 +156,18 @@
             <input type="text" id="r-biz" placeholder="Shown at the top of every invoice" autocomplete="off">
           </div>
           <div class="field">
+            <span class="lbl">Company logo</span>
+            <div class="logo-row">
+              <div class="logo-box" id="logo-box">No logo</div>
+              <div class="logo-btns">
+                <button type="button" class="btn small" id="b-logo">Choose logo</button>
+                <button type="button" class="btn small danger" id="b-logo-rm" hidden>Remove</button>
+              </div>
+            </div>
+            <input type="file" id="f-logo" accept="image/*" hidden>
+            <span class="hint">PNG or JPG. It is shrunk to fit and printed at the top of every invoice and PDF.</span>
+          </div>
+          <div class="field">
             <label for="r-numbering">Invoice numbering</label>
             <select id="r-numbering">
               <option value="month">Restart every month (INV-2026-01-001)</option>
