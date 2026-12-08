@@ -7,7 +7,7 @@
   var MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   var DEFAULTS = {
-    biz: '', notes: '', vat: false, invPrefix: 'INV-', nextNo: 1, numbering: 'month', counters: {},
+    biz: '', notes: '', vat: false, invPrefix: 'INV-', nextNo: 1, numbering: 'month', counters: {}, logo: null,
     bank: { holder: '', bank: '', type: '', acc: '', branch: '', other: '', useRef: true },
     callout: 150, minMin: 30, step: 15, markup: 20, afterPct: 25,
     sevRate: { low: 450, med: 550, high: 700, crit: 900 }
@@ -153,7 +153,9 @@
   function sheetHTML(inv) {
     var biz = inv.biz || state.settings.biz;
     var notes = inv.notes != null ? inv.notes : state.settings.notes;
-    var h = '<div class="sheet"><div class="sheet-head"><div><h3>INVOICE</h3><div class="biz">' + esc(biz || 'Your Business Name') +
+    var logo = state.settings.logo;
+    var h = '<div class="sheet">' + (logo && logo.data ? '<div class="sheet-logo"><img alt="" src="' + logo.data + '"></div>' : '') +
+      '<div class="sheet-head"><div><h3>INVOICE</h3><div class="biz">' + esc(biz || 'Your Business Name') +
       '</div></div><div class="meta">' + esc(inv.no) + '<br>' + esc(fmtDate(inv.date)) + '</div></div>' +
       '<div class="billto"><span class="k">Billed to</span>' + esc(inv.client || 'Client name') + '</div>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Description</th><th class="n">Amount</th></tr></thead><tbody>';
@@ -224,7 +226,7 @@
     var bytes = FBPDF.build({
       title: inv.no, biz: inv.biz || state.settings.biz, no: inv.no, dateText: fmtDate(inv.date), client: inv.client,
       lines: inv.lines.map(function (l) { return { d: l.d, sub: l.sub, amt: FB.money(l.amt) }; }),
-      totals: totals, grand: ['Total due', FB.money(inv.total)], bank: bankRows(inv),
+      totals: totals, grand: ['Total due', FB.money(inv.total)], bank: bankRows(inv), logo: logoForPdf(),
       notes: inv.notes != null ? inv.notes : state.settings.notes
     });
     var name = (inv.no + (inv.client ? ' ' + inv.client : '')).replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'invoice';
@@ -293,6 +295,38 @@
   }
 
   /* ---------- rates form ---------- */
+  /* ---------- company logo: shrunk, flattened onto white and stored as a JPEG ---------- */
+  function renderLogoBox() {
+    var L = state.settings.logo, box = $('logo-box');
+    if (L && L.data) { box.innerHTML = '<img alt="Company logo" src="' + L.data + '">'; $('b-logo-rm').hidden = false; $('b-logo').textContent = 'Change logo'; }
+    else { box.textContent = 'No logo'; $('b-logo-rm').hidden = true; $('b-logo').textContent = 'Choose logo'; }
+  }
+  function processLogo(file) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      if (!img.width || !img.height) { toast('That image has no size. Try a PNG or JPG.'); return; }
+      var sc = Math.min(1, 480 / img.width, 240 / img.height);
+      var w = Math.max(1, Math.round(img.width * sc)), h = Math.max(1, Math.round(img.height * sc));
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+      state.settings.logo = { data: c.toDataURL('image/jpeg', 0.9), w: w, h: h };
+      var ok = save(); renderLogoBox(); renderPreview();
+      toast(ok ? 'Logo saved.' : 'Logo added, but this browser is blocking storage.');
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); toast('That file could not be read as an image. Try a PNG or JPG.'); };
+    img.src = url;
+  }
+  function logoForPdf() {
+    var L = state.settings.logo;
+    if (!L || !L.data) return null;
+    try {
+      var bin = atob(L.data.split(',')[1]), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return { bytes: bytes, w: L.w, h: L.h };
+    } catch (e) { return null; }
+  }
+
   var BANK_FIELDS = { 'b-holder': 'holder', 'b-bank': 'bank', 'b-type': 'type', 'b-acc': 'acc', 'b-branch': 'branch', 'b-other': 'other' };
   var RATE_FIELDS = { 'r-callout': 'callout', 'r-min': 'minMin', 'r-step': 'step', 'r-markup': 'markup', 'r-after': 'afterPct' };
   function fillRates() {
@@ -300,6 +334,7 @@
     $('r-biz').value = s.biz; $('r-notes').value = s.notes; $('r-vat').checked = !!s.vat;
     Object.keys(BANK_FIELDS).forEach(function (id) { $(id).value = s.bank[BANK_FIELDS[id]] || ''; });
     $('b-useref').checked = s.bank.useRef !== false;
+    renderLogoBox();
     $('r-prefix').value = s.invPrefix; $('r-nextno').value = s.nextNo; $('r-numbering').value = s.numbering;
     updateNumberingUI();
     Object.keys(RATE_FIELDS).forEach(function (id) { $(id).value = s[RATE_FIELDS[id]]; });
@@ -516,6 +551,9 @@
     });
 
     $('b-backup').addEventListener('click', backup);
+    $('b-logo').addEventListener('click', function () { $('f-logo').click(); });
+    $('f-logo').addEventListener('change', function (e) { if (e.target.files[0]) processLogo(e.target.files[0]); e.target.value = ''; });
+    $('b-logo-rm').addEventListener('click', function () { state.settings.logo = null; save(); renderLogoBox(); renderPreview(); toast('Logo removed.'); });
     $('b-restore').addEventListener('click', function () { $('f-restore').click(); });
     $('f-restore').addEventListener('change', function (e) { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; });
 
